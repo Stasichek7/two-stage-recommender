@@ -20,7 +20,7 @@ class TowerConfig:
     history_len: int = 50
     dropout: float = 0.2
     temperature: float = 0.07
-    epochs: int = 12
+    epochs: int = 8
     batch_size: int = 1024
     lr: float = 2e-3
     weight_decay: float = 1e-5
