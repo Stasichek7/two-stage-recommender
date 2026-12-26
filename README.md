@@ -2,7 +2,25 @@
 
 [![tests](https://github.com/Stasichek7/two-stage-recommender/actions/workflows/tests.yml/badge.svg)](https://github.com/Stasichek7/two-stage-recommender/actions/workflows/tests.yml)
 
-Movie recommendations on MovieLens 1M, built the way larger systems are: a fast retrieval model narrows the catalogue to 200 candidates, then a heavier ranker orders them.
+Tell it five films you like and it finds the next five. What goes together with what, it worked out from a million ratings:
+
+| You liked | It suggests |
+|---|---|
+| Star Wars IV, V and VI, The Matrix, Terminator 2 | The Terminator, Aliens, Total Recall, Jurassic Park, Braveheart |
+| Aladdin, The Lion King, Beauty and the Beast, The Little Mermaid, Toy Story | A Bug's Life, Toy Story 2, Mulan, The Jungle Book, Lady and the Tramp |
+
+Real output of `recsys recommend`, not picked from many tries.
+
+## Why two stages?
+
+A careful model that weighs every film for every visitor is too slow once the catalogue grows. A fast model alone is too crude. Large services solve this with a relay, and this project builds a small one end to end:
+
+1. **Retrieval** skims all 3,696 films and keeps 200 that could fit.
+2. **Ranking** looks closely at those 200 and puts them in order.
+
+The whole request takes about 7 ms on 4 CPU cores.
+
+## How it works
 
 ```mermaid
 flowchart LR
@@ -18,7 +36,9 @@ flowchart LR
 - **Ranking** (`ranking.py`): LightGBM LambdaMART over the tower score, item-kNN score, popularity, genre affinity and release year.
 - **Serving** (`api.py`): FastAPI with validated input. Median latency is about 7 ms per request on 4 CPU cores (p95 12 ms), measured in-process.
 
-## Results
+## Does it beat the obvious?
+
+Recommenders are easy to build and hard to justify, so each step has to beat a simpler one: showing everybody the same hits, and "people who liked this also liked".
 
 5,656 users, 3,696 movies, one run with seed 42. Each user's last 5 liked movies are the test set, and rated movies are never recommended again.
 
@@ -29,11 +49,15 @@ flowchart LR
 | Two-tower | 0.162 (0.157–0.167) | 0.187 | **0.713** | **58%** |
 | Two-tower + ranker | **0.170** (0.165–0.176) | **0.196** | **0.713** | 51% |
 
+The two-tower model is four times as good as the list of hits and more than twice as good as item kNN. It also shows 58% of the catalogue to somebody, while the list of hits never leaves the same 5%.
+
 The ranker adds 0.008 NDCG@10 over retrieval alone (paired bootstrap CI 0.006–0.011), about 5%. It costs some coverage. Recall@200 cannot change, because the ranker only reorders candidates.
 
 Full numbers, configuration and feature importances are in [`reports/metrics.json`](reports/metrics.json).
 
-## Evaluation choices
+## Traps on the way
+
+Most of the work went into not fooling myself. Four decisions changed the numbers or could have:
 
 - **Chronological split per user.** The last 5 liked movies are test, the 5 before them validation. Low ratings follow the same cut in time.
 - **The ranker trains on validation positives.** Retrieval has already seen the train split, so its scores there are too optimistic to be useful as ranking features.
